@@ -1,0 +1,245 @@
+import matplotlib.pyplot as plt
+import pandas as pd
+import numpy as np
+
+class MatrixSolver:
+    @staticmethod
+    def solve5PointRun(a: np.array, b: np.array, c: np.array,
+                       d: np.array, e: np.array, f: np.array,
+                       y: np.array) -> None:
+        """
+        Решение системы линейных уравнений с пятидиагональной матрицей A по схеме пятиточечной аппроксимации.
+        a, b, c, d, e — массивы, задающие диагонали:
+        a[i] * y[i-2] + b[i] * y[i-1] + c[i] * y[i] + d[i] * y[i+1] + e[i] * y[i+2] =
+        f[i]
+        f — вектор правой части, y — массив для решения.
+        """
+        N = len(a) - 1  # последний индекс узла
+        size = len(a)  # число узлов
+
+        # Прогоночные коэффициенты
+        alpha = np.zeros(size)
+        beta = np.zeros(size)
+        gamma = np.zeros(size + 1)
+
+        # Вспомогательные индексы, необходимые для перестановок
+        kappa = np.zeros(size, dtype=int)
+        nu = np.zeros(size, dtype=int)
+        theta = np.zeros(size, dtype=int)
+
+        # Инициализация параметров
+        C = c[0]
+        D = d[0]
+        B = b[1]
+        Q = c[1]
+        S = a[2]
+        T = b[2]
+        R = 0
+        A = a[3]
+        F = f[0]
+        PHI = f[1]
+        G = f[2]
+        H = f[3]
+        kappa[0] = 0
+        nu[0] = 1
+
+        # Прямой ход: вычисляем alpha, beta, gamma и боковые параметры
+        for i in range(N - 1):
+            # Выбираем ведущий элемент- максимум по модулю среди C, D, e[i]
+            if np.fabs(C) >= np.fabs(D) and np.fabs(C) >= np.fabs(e[i]):
+                alpha[i + 1] = D / C
+                beta[i + 1] = e[i] / C
+                gamma[i + 1] = F / C
+
+                # обновляем скользящие параметры
+                C = Q - B * alpha[i + 1]
+                D = d[i + 1] - B * beta[i + 1]
+                F = PHI + B * gamma[i + 1]
+                B = T - S * alpha[i + 1]
+                Q = c[i + 2] - S * beta[i + 1]
+                PHI = G - S * gamma[i + 1]
+
+                if i != N - 2:
+                    S = A - R * alpha[i + 1]
+                    T = b[i + 3] - R * beta[i + 1]
+                    G = H + R * gamma[i + 1]
+
+                if i < N - 3:
+                    R = 0
+                    A = a[i + 4]
+                    H = f[i + 4]
+
+                # Запоминаем перестановки индексов
+                theta[i + 1] = kappa[i]
+                kappa[i + 1] = nu[i]
+                nu[i + 1] = i + 2
+
+            elif np.fabs(D) > np.fabs(C) and np.fabs(D) >= np.fabs(e[i]):
+                # если D - ведущий
+                alpha[i + 1] = C / D
+                beta[i + 1] = -e[i] / D
+                gamma[i + 1] = -F / D
+
+                C = Q * alpha[i + 1] - B
+                D = Q * beta[i + 1] + d[i + 1]
+                F = PHI - Q * gamma[i + 1]
+                B = T * alpha[i + 1] - S
+                Q = T * beta[i + 1] + c[i + 2]
+                PHI = T * gamma[i + 1] + G
+
+                if i != N - 2:
+                    S = A * alpha[i + 1] - R
+                    T = A * beta[i + 1] + b[i + 3]
+                    G = H - A * gamma[i + 1]
+
+                if i < N - 3:
+                    R = 0
+                    A = a[i + 4]
+                    H = f[i + 4]
+
+                theta[i + 1] = nu[i]
+                kappa[i + 1] = kappa[i]
+                nu[i + 1] = i + 2
+
+            elif np.fabs(e[i]) > np.fabs(C) and np.fabs(e[i]) > np.fabs(D):
+                # если e[i] - ведущий
+                alpha[i + 1] = D / e[i]
+                beta[i + 1] = C / e[i]
+                gamma[i + 1] = F / e[i]
+
+                C = Q - d[i + 1] * alpha[i + 1]
+                D = B - d[i + 1] * beta[i + 1]
+                F = PHI + d[i + 1] * gamma[i + 1]
+                B = T - c[i + 2] * alpha[i + 1]
+                Q = S - c[i + 2] * beta[i + 1]
+                PHI = G - c[i + 2] * gamma[i + 1]
+
+                if i != N - 2:
+                    S = A - b[i + 3] * alpha[i + 1]
+                    T = R - b[i + 3] * beta[i + 1]
+                    G = H + b[i + 3] * gamma[i + 1]
+
+                if i < N - 3:
+                    R = -a[i + 4] * alpha[i + 1]
+                    A = -a[i + 4] * beta[i + 1]
+                    H = f[i + 4] - a[i + 4] * gamma[i + 1]
+
+                theta[i + 1] = i + 2
+                kappa[i + 1] = nu[i]
+                nu[i + 1] = kappa[i]
+
+        # Обработка последнего шага прямого хода
+        if abs(C) >= abs(D):
+            alpha[N] = D / C
+            gamma[N] = F / C
+            gamma[N + 1] = (PHI + B * gamma[N]) / (Q - B * alpha[N])
+            theta[N] = kappa[N - 1]
+            kappa[N] = nu[N - 1]
+        else:
+            alpha[N] = C / D
+            gamma[N] = -F / D
+            gamma[N + 1] = (PHI - Q * gamma[N]) / (Q * alpha[N] - B)
+            theta[N] = nu[N - 1]
+            kappa[N] = kappa[N - 1]
+
+        # Обратный ход: восстановление решения y
+        m = int(theta[N])
+        n = int(kappa[N])
+        y[n] = gamma[N + 1]
+        y[m] = alpha[N] * y[n] + gamma[N]
+
+        for i in range(N - 2, -1, -1):
+            m = int(theta[i + 1])
+            n = int(kappa[i + 1])
+            k = int(nu[i + 1])
+            y[m] = alpha[i + 1] * y[n] - beta[i + 1] * y[k] + gamma[i + 1]
+
+
+def main():
+    # Параметры задачи
+    L = 0.8 #длина каналов
+    U = 0.008 #среднерасходная скорость
+    H1 = 0.04 #высота верхнего канала
+    H2 = 0.02 #высота нижнего канала
+    E = 2E+11 #модуль Юнга стали
+    delta = 0.0003 #высота пластинки 
+    I = delta ** 3 / 12  #второй момент площади
+    mu = 0.001  #вязкость жидкости
+
+
+    Q = lambda U, H: U *H
+    Q1 = Q(U, H1) #расход верхнего канала
+    Q2 = Q(U, H2) #расход нижнего канала
+
+    # коэффициенты
+    g1 = lambda x: 6 * mu * (Q1 / H1 ** 2 + Q2 / H2 ** 2) * (L - x)
+    g2 = lambda x: 36 * mu * (Q1 / H1 ** 4 + Q2 / H2 ** 4) * (L - x)
+    g3 = lambda x: 12 * mu * (Q1 / H1 ** 3 - Q2 / H2 ** 3) * (L - x)
+
+    N = 103  # N = 1 + N_cells + 1 - с учетом заграничных ячеек
+    h = L / (N - 3)  # шаг сетки
+    x = [-h] + [i * h for i in range(1, N)]
+
+    # Инициализация массивов диагоналей и правой части
+    a = np.zeros(N)
+    b = np.zeros(N)
+    c = np.zeros(N)
+    d = np.zeros(N)
+    e = np.zeros(N)
+    f = np.zeros(N)
+    y = np.zeros(N)
+
+    g0 = E * I
+    h2 = h ** 2
+    h4 = h ** 4
+
+    # Заполнение внутренних узлов по 5-точечной разностной схеме
+    for i in range(2, N - 2):
+        g1_x = g1(x[i])
+        g2_x = g2(x[i])
+        g3_x = g3(x[i])
+
+        a[i] = g0 / h4
+        b[i] = g0 * 4 / h4 + g1_x / h2
+        c[i] = g0 * 6 / h4 + g1_x * 2 / h2 + g2_x
+        d[i] = g0 * 4 / h4 + g1_x / h2
+        e[i] = g0 / h4
+        f[i] = g3_x
+
+    # ГУ слева
+    c[0] = -1
+    d[0] = 0
+    e[0] = 1
+
+    b[1] = 0
+    c[1] = 1
+    d[1] = 0
+    e[1] = 0
+
+    # ГУ справа
+    a[N - 2] = 1
+    b[N - 2] = 3
+    c[N - 2] = 3
+    d[N - 2] = 1
+
+    a[N - 1] = 1
+    b[N - 1] = 2
+    c[N - 1] = 1
+
+    # Решение системы
+    MatrixSolver.solve5PointRun(a, b, c, d, e, f, y)
+
+    X = np.array(x)
+    Y = np.fabs(np.array(y))
+
+    df = pd.DataFrame({'x': X, 'w': Y})
+    df = pd.DataFrame({
+        'x': X[1:] - 0.004,
+        'w': Y[1:]
+    })
+
+    print(df.to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
